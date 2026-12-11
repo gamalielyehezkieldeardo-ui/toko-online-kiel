@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Produk yang dijual di Toko Online Kiel.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nama produk"
+        },
+        "price": {
+          "type": "number",
+          "description": "Harga produk dalam Rupiah"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Deskripsi singkat produk"
+        },
+        "imageBase64": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 600000,
+          "description": "Foto produk terkompresi dalam format base64 data URL"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan dokumen oleh server"
+        }
+      },
+      "required": ["name", "price", "description", "imageBase64", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Pesanan pembeli beserta data pengiriman, bukti transfer DANA, dan status pemrosesan.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "description": "Daftar produk yang dipesan (maksimal 20 item per pesanan)"
+        },
+        "totalPrice": {
+          "type": "number",
+          "description": "Total harga pesanan dalam Rupiah"
+        },
+        "buyerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Nama lengkap pembeli"
+        },
+        "buyerPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 30,
+          "description": "Nomor telepon / WhatsApp pembeli"
+        },
+        "buyerAddress": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 400,
+          "description": "Alamat rumah pengiriman"
+        },
+        "buyerNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Petunjuk tambahan pengiriman (opsional)"
+        },
+        "paymentProofBase64": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 600000,
+          "description": "Screenshot bukti transfer DANA terkompresi dalam format base64"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Menunggu Balasan", "Siap"],
+          "description": "Status pesanan saat ini"
+        },
+        "reviewSubmitted": {
+          "type": "boolean",
+          "description": "Penanda apakah pembeli sudah mengirimkan ulasan untuk pesanan ini"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan pesanan oleh server"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan status pesanan oleh server"
+        }
+      },
+      "required": [
+        "items",
+        "totalPrice",
+        "buyerName",
+        "buyerPhone",
+        "buyerAddress",
+        "buyerNote",
+        "paymentProofBase64",
+        "status",
+        "reviewSubmitted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Ulasan dan rating bintang pembeli setelah pesanan berstatus Siap.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID pesanan terkait"
+        },
+        "buyerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Nama pembeli"
+        },
+        "productNames": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Ringkasan nama produk yang dibeli"
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Rating bintang 1 sampai 5"
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Pesan atau komentar ulasan pembeli (opsional)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan ulasan oleh server"
+        }
+      },
+      "required": ["orderId", "buyerName", "productNames", "rating", "comment", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Koleksi katalog produk Toko Online Kiel"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Koleksi pesanan masuk dan status verifikasi pembayaran"
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Koleksi ulasan dan rating pembeli"
+    }
+  }
+}

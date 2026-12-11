@@ -1,0 +1,6 @@
+{
+  "name": "Toko Online Kiel",
+  "description": "Toko Online Kiel - Belanja produk pilihan dengan pembaruan stok dan status pesanan real-time serta pembayaran DANA yang praktis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,141 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation helpers
+    function isValidProduct(data) {
+      return data.keys().hasAll(['name', 'price', 'description', 'imageBase64', 'createdAt'])
+        && data.keys().hasOnly(['name', 'price', 'description', 'imageBase64', 'createdAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.price is number && data.price > 0 && data.price <= 1000000000
+        && data.description is string && data.description.size() <= 1000
+        && data.imageBase64 is string && data.imageBase64.size() >= 10 && data.imageBase64.size() <= 600000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOrderItem(item) {
+      return item is map
+        && item.keys().hasAll(['productId', 'name', 'price', 'quantity'])
+        && item.keys().hasOnly(['productId', 'name', 'price', 'quantity'])
+        && isValidId(item.productId)
+        && item.name is string && item.name.size() >= 1 && item.name.size() <= 120
+        && item.price is number && item.price > 0 && item.price <= 1000000000
+        && item.quantity is int && item.quantity >= 1 && item.quantity <= 99;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'items', 'totalPrice', 'buyerName', 'buyerPhone', 'buyerAddress',
+          'buyerNote', 'paymentProofBase64', 'status', 'reviewSubmitted',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'items', 'totalPrice', 'buyerName', 'buyerPhone', 'buyerAddress',
+          'buyerNote', 'paymentProofBase64', 'status', 'reviewSubmitted',
+          'createdAt', 'updatedAt'
+        ])
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 20
+        && isValidOrderItem(data.items[0])
+        && data.totalPrice is number && data.totalPrice > 0 && data.totalPrice <= 10000000000
+        && data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 100
+        && data.buyerPhone is string && data.buyerPhone.size() >= 6 && data.buyerPhone.size() <= 30
+        && data.buyerAddress is string && data.buyerAddress.size() >= 5 && data.buyerAddress.size() <= 400
+        && data.buyerNote is string && data.buyerNote.size() <= 300
+        && data.paymentProofBase64 is string && data.paymentProofBase64.size() >= 10 && data.paymentProofBase64.size() <= 600000
+        && data.status in ['Menunggu Balasan', 'Siap']
+        && data.reviewSubmitted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['orderId', 'buyerName', 'productNames', 'rating', 'comment', 'createdAt'])
+        && data.keys().hasOnly(['orderId', 'buyerName', 'productNames', 'rating', 'comment', 'createdAt'])
+        && isValidId(data.orderId)
+        && data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 100
+        && data.productNames is string && data.productNames.size() >= 1 && data.productNames.size() <= 300
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    // Connection test document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Catalog products (public storefront read; seller creates/deletes via password-protected tab)
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(productId);
+    }
+
+    // Orders
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId);
+      allow list: if true;
+      allow create: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().status == 'Menunggu Balasan'
+        && incoming().reviewSubmitted == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().status == 'Menunggu Balasan'
+            && incoming().status == 'Siap'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          ||
+          (
+            existing().status == 'Siap'
+            && existing().reviewSubmitted == false
+            && incoming().reviewSubmitted == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['reviewSubmitted', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(orderId) && existing().status == 'Siap';
+    }
+
+    // Buyer reviews (only allowed once per order when referenced order exists and is 'Siap')
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/orders/$(incoming().orderId))
+        && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.status == 'Siap'
+        && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.reviewSubmitted == false;
+      allow update: if false;
+      allow delete: if isValidId(reviewId);
+    }
+  }
+}
