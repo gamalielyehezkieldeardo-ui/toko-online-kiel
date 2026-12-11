@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -87,8 +87,6 @@ export const ShopView: React.FC<ShopViewProps> = ({
   const [buyerAddress, setBuyerAddress] = useState('');
   const [formError, setFormError] = useState('');
 
-  const autoRequestedGpsRef = useRef(false);
-
   const activeCartItems = useMemo(
     () => cartItems.filter((item) => item.quantity > 0),
     [cartItems]
@@ -104,69 +102,51 @@ export const ShopView: React.FC<ShopViewProps> = ({
     [activeCartItems]
   );
 
-  const requestGpsLocation = useCallback(() => {
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+  const GPS_BLOCKED_MESSAGE =
+    'Browser memblokir akses GPS otomatis (buka website di tab baru atau aktifkan GPS perangkat). Silakan pilih area lokasi manual di bawah ini untuk menghitung ongkir.';
+
+  const handleRequestGpsClick = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setGpsStatus('error');
-      setGpsMessage(
-        'Browser Anda tidak mendukung GPS otomatis. Silakan pilih area lokasi manual di bawah.'
-      );
+      setGpsMessage(GPS_BLOCKED_MESSAGE);
       return;
     }
 
     setGpsStatus('loading');
     setGpsMessage('Meminta izin lokasi browser dan menghitung jarak dari Bantul, Yogyakarta...');
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const lat = position.coords.latitude;
-        const lng = position.coords.longitude;
-        const roadKm = calculateRoadDistanceFromStoreKm(lat, lng);
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          const roadKm = calculateRoadDistanceFromStoreKm(lat, lng);
 
-        setGpsLat(lat);
-        setGpsLng(lng);
-        setDetectedDistanceKm(roadKm);
-        setLocationSource('gps');
-        setManualZone(null);
-        setManualSubDistance(null);
-        setGpsStatus('success');
-        setGpsMessage(
-          `Lokasi GPS terdeteksi (${lat.toFixed(5)}, ${lng.toFixed(5)}) · Estimasi jarak jalan ${formatDistanceKm(roadKm)} km dari ${STORE_LOCATION_NAME}.`
-        );
-      },
-      (err) => {
-        setGpsStatus('error');
-        if (err.code === err.PERMISSION_DENIED) {
+          setGpsLat(lat);
+          setGpsLng(lng);
+          setDetectedDistanceKm(roadKm);
+          setLocationSource('gps');
+          setManualZone(null);
+          setManualSubDistance(null);
+          setGpsStatus('success');
           setGpsMessage(
-            'Izin lokasi ditolak atau belum diaktifkan. Anda dapat menekan tombol di atas lagi atau memilih area cadangan manual di bawah.'
+            `Lokasi GPS terdeteksi (${lat.toFixed(5)}, ${lng.toFixed(5)}) · Estimasi jarak jalan ${formatDistanceKm(roadKm)} km dari ${STORE_LOCATION_NAME}.`
           );
-        } else if (err.code === err.TIMEOUT) {
-          setGpsMessage(
-            'Waktu deteksi GPS habis. Silakan coba lagi atau pilih area cadangan manual di bawah.'
-          );
-        } else {
-          setGpsMessage(
-            'Lokasi GPS tidak tersedia saat ini. Silakan pilih area cadangan manual di bawah.'
-          );
+        },
+        () => {
+          setGpsStatus('error');
+          setGpsMessage(GPS_BLOCKED_MESSAGE);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
         }
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 60000,
-      }
-    );
-  }, []);
-
-  // Minta izin GPS browser secara otomatis saat halaman Checkout dibuka
-  useEffect(() => {
-    if (isCheckoutOpen && activeCartItems.length > 0 && !autoRequestedGpsRef.current) {
-      autoRequestedGpsRef.current = true;
-      requestGpsLocation();
+      );
+    } catch {
+      setGpsStatus('error');
+      setGpsMessage(GPS_BLOCKED_MESSAGE);
     }
-    if (!isCheckoutOpen) {
-      autoRequestedGpsRef.current = false;
-    }
-  }, [isCheckoutOpen, activeCartItems.length, requestGpsLocation]);
+  };
 
   const handleSelectManualZone = (zoneKey: ManualZoneKey, subDistanceKm?: number) => {
     const option = MANUAL_ZONE_OPTIONS.find((z) => z.key === zoneKey);
@@ -178,6 +158,9 @@ export const ShopView: React.FC<ShopViewProps> = ({
     setDetectedDistanceKm(distance);
     setGpsLat(null);
     setGpsLng(null);
+    if (gpsStatus === 'loading' || gpsStatus === 'success') {
+      setGpsStatus('idle');
+    }
   };
 
   const activeLocationLabel = useMemo(() => {
@@ -562,7 +545,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
 
                 <button
                   type="button"
-                  onClick={requestGpsLocation}
+                  onClick={handleRequestGpsClick}
                   disabled={gpsStatus === 'loading'}
                   className="mt-4 inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-70"
                 >
@@ -596,9 +579,12 @@ export const ShopView: React.FC<ShopViewProps> = ({
                 )}
 
                 {gpsStatus === 'error' && (
-                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
-                    <div className="flex items-start gap-2">
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <div
+                    role="alert"
+                    className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs font-medium text-red-800"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                       <p className="leading-relaxed">{gpsMessage}</p>
                     </div>
                   </div>
